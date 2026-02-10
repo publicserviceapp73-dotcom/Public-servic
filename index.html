@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Friend - Real-time Connect</title>
+    
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIkZyaWVuZCIsCiAgInNob3J0X25hbWUiOiAiRnJpZW5kIiwKICAic3RhcnRfdXJsIjogIi4iLAogICJkaXNwbGF5IjogInN0YW5kYWxvbmUiLAogICJiYWNrZ3JvdW5kX2NvbG9yIjogIiMwNzVlNTQiLAogICJ0aGVtZV9jb2xvciI6ICIjMDc1ZTU0IiwKICAiaWNvbnMiOiBbIHsgInNyYyI6ICJodHRwczovL2Nkbi1pY29ucy1wbmcuZmxhdGljb24uY29tLzUxMi8xMjQvMTI0MDQ1LnBuZyIsICJzaXplcyI6ICI1MTJ4NTEyIiwgInR5cGUiOiAiaW1hZ2UvcG5nIiB9IF0KfQ==">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    
+    <style>
+        body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+        .mobile-height { height: 100dvh; }
+        .chat-bg { background: #e5ddd5 url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); }
+        .msg-shadow { shadow-sm: 0 1px 0.5px rgba(0,0,0,0.13); }
+    </style>
+</head>
+<body class="bg-[#f0f2f5] font-sans">
+
+    <div id="install-banner" class="hidden bg-white p-3 flex justify-between items-center shadow-md sticky top-0 z-[1000] border-b-2 border-green-600">
+        <div class="flex items-center gap-2">
+            <span class="bg-green-600 text-white p-1 rounded font-bold text-xs">Friend</span>
+            <span class="text-xs font-bold text-gray-700">ফোনে ইন্সটল করুন</span>
+        </div>
+        <button id="install-btn" class="bg-green-600 text-white px-4 py-1.5 rounded-full text-xs font-bold">INSTALL</button>
+    </div>
+
+    <div id="login-box" class="fixed inset-0 bg-[#075e54] z-[2000] flex flex-col items-center justify-center p-8 text-white">
+        <h1 class="text-7xl font-black mb-2 tracking-tighter">Friend</h1>
+        <p class="mb-12 opacity-80 italic text-sm">Real-time Privacy. No Records.</p>
+        <input type="text" id="my-name" class="w-full max-w-xs p-5 rounded-3xl text-black outline-none text-center font-bold text-xl shadow-2xl" placeholder="আপনার নাম লিখুন...">
+        <button onclick="initApp()" class="mt-10 bg-white text-[#075e54] px-16 py-4 rounded-3xl font-bold text-xl shadow-xl active:scale-95 transition-all">শুরু করুন</button>
+    </div>
+
+    <div id="main-app" class="hidden flex flex-col mobile-height overflow-hidden">
+        <header class="bg-[#075e54] text-white p-4 flex justify-between items-center shadow-md shrink-0">
+            <h2 class="font-bold text-2xl tracking-tight">Friend</h2>
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 bg-green-400 rounded-full animate-ping"></span>
+                <span class="text-xs font-bold opacity-90">Live List</span>
+            </div>
+        </header>
+
+        <div id="user-screen" class="flex-1 overflow-y-auto bg-gray-50 p-4">
+            <div id="user-list" class="grid grid-cols-1 gap-3"></div>
+        </div>
+
+        <div id="chat-screen" class="fixed inset-0 z-[100] flex flex-col hidden chat-bg">
+            <div class="bg-[#075e54] text-white p-3 flex items-center gap-3 shadow-lg">
+                <button onclick="closeChat()" class="p-2 text-2xl">←</button>
+                <div class="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center font-bold text-lg" id="chat-avatar">F</div>
+                <div class="flex-1">
+                    <p class="font-bold text-base leading-none" id="chat-partner-name"></p>
+                    <p class="text-[10px] opacity-80 mt-1" id="typing-status">Online</p>
+                </div>
+                <button onclick="startVoiceCall()" class="p-3 bg-white/10 rounded-full active:bg-white/30 transition">📞</button>
+            </div>
+            
+            <div id="messages" class="flex-1 overflow-y-auto p-4 flex flex-col space-y-2"></div>
+
+            <div class="p-3 bg-[#f0f2f5] flex items-center gap-2 border-t shrink-0 shadow-inner">
+                <label class="p-2 cursor-pointer active:scale-90 transition">
+                    <input type="file" id="photoInput" class="hidden" accept="image/*" onchange="sendPhoto()">
+                    <span class="text-2xl">📷</span>
+                </label>
+                <input type="text" id="msgInput" class="flex-1 p-3 rounded-2xl bg-white outline-none text-sm shadow-sm" placeholder="মেসেজ লিখুন..." oninput="handleTyping()">
+                <button onclick="sendMsg()" class="bg-[#075e54] text-white p-3 rounded-2xl shadow-md active:scale-90 transition">➤</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="call-ui" class="fixed inset-0 bg-[#075e54]/fb z-[5000] hidden flex flex-col items-center justify-center text-white">
+        <div class="w-36 h-36 bg-white/10 rounded-full flex items-center justify-center animate-pulse mb-10 border border-white/20 shadow-2xl">
+            <span class="text-6xl">📞</span>
+        </div>
+        <h2 id="call-status" class="text-2xl font-light mb-2">Calling...</h2>
+        <h1 id="caller-display" class="text-4xl font-bold mb-24">User</h1>
+        
+        <div class="flex gap-16">
+            <button id="ans-btn" class="bg-green-500 w-20 h-20 rounded-full shadow-2xl flex items-center justify-center text-3xl animate-bounce">✔</button>
+            <button onclick="endCall()" class="bg-red-500 w-20 h-20 rounded-full shadow-2xl flex items-center justify-center text-3xl">✖</button>
+        </div>
+
+        <audio id="ringtone" loop src="https://www.soundjay.com/phone/telephone-ring-03a.mp3"></audio>
+        <audio id="remoteAudio" autoplay></audio>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyATxne5IejhbvXQ4nRAI_ggfR1LzSrx1Fo",
+            authDomain: "sasta-bazaar-5a1f6.firebaseapp.com",
+            databaseURL: "https://sasta-bazaar-5a1f6-default-rtdb.firebaseio.com",
+            projectId: "sasta-bazaar-5a1f6",
+            storageBucket: "sasta-bazaar-5a1f6.firebasestorage.app",
+            messagingSenderId: "109171472455",
+            appId: "1:109171472455:web:e1a20952f4bcb56e0a5962"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let myName = "", targetUser = "", localStream, peerConn, typingTimeout;
+        const ringtone = document.getElementById('ringtone');
+        const configuration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+        function initApp() {
+            myName = document.getElementById('my-name').value.trim();
+            if(!myName) return;
+            document.getElementById('login-box').style.display = 'none';
+            document.getElementById('main-app').classList.remove('hidden');
+
+            // Online Presence with auto-delete on refresh/exit
+            const statusRef = db.ref('online_list/' + myName);
+            statusRef.set(true);
+            statusRef.onDisconnect().remove();
+
+            loadOnlineList();
+            listenForCalls();
+        }
+
+        function loadOnlineList() {
+            db.ref('online_list').on('value', snap => {
+                const listDiv = document.getElementById('user-list');
+                listDiv.innerHTML = "";
+                snap.forEach(user => {
+                    if(user.key !== myName) {
+                        const card = document.createElement('div');
+                        card.className = "bg-white p-5 rounded-3xl shadow-sm flex items-center gap-4 active:bg-green-50 transition border border-gray-100";
+                        card.innerHTML = `
+                            <div class="w-14 h-14 bg-green-100 text-green-700 rounded-2xl flex items-center justify-center font-black text-2xl">${user.key[0].toUpperCase()}</div>
+                            <div class="flex-1">
+                                <p class="font-bold text-gray-800 text-lg">${user.key}</p>
+                                <p class="text-[10px] text-green-500 font-bold uppercase tracking-tighter">● Online Now</p>
+                            </div>
+                            <div class="text-green-600 text-xl">💬</div>
+                        `;
+                        card.onclick = () => openChat(user.key);
+                        listDiv.appendChild(card);
+                    }
+                });
+            });
+        }
+
+        function openChat(user) {
+            targetUser = user;
+            document.getElementById('chat-screen').classList.remove('hidden');
+            document.getElementById('chat-partner-name').innerText = targetUser;
+            document.getElementById('chat-avatar').innerText = targetUser[0].toUpperCase();
+            
+            // Clear previous session chats (Self-cleaning)
+            const room = [myName, targetUser].sort().join("_");
+            listenMessages(room);
+            listenTyping(room);
+        }
+
+        function closeChat() { 
+            document.getElementById('chat-screen').classList.add('hidden'); 
+            const room = [myName, targetUser].sort().join("_");
+            db.ref(`chats/${room}`).remove(); // Exit হলে চ্যাট ডিলিট (Privacy)
+        }
+
+        // --- Real-time Typing ---
+        function handleTyping() {
+            const room = [myName, targetUser].sort().join("_");
+            db.ref(`typing/${room}/${myName}`).set(true);
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => db.ref(`typing/${room}/${myName}`).remove(), 1500);
+        }
+
+        function listenTyping(room) {
+            db.ref(`typing/${room}/${targetUser}`).on('value', snap => {
+                const status = document.getElementById('typing-status');
+                status.innerText = snap.val() ? "typing..." : "Online";
+                status.className = snap.val() ? "text-[10px] text-green-600 font-black animate-pulse" : "text-[10px] opacity-80";
+            });
+        }
+
+        // --- Real-time Messaging & Photos (Session Only) ---
+        function sendMsg() {
+            const input = document.getElementById('msgInput');
+            if(!input.value) return;
+            const room = [myName, targetUser].sort().join("_");
+            db.ref(`chats/${room}`).push({ from: myName, text: input.value, type: 'text' });
+            input.value = "";
+        }
+
+        function sendPhoto() {
+            const file = document.getElementById('photoInput').files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                const room = [myName, targetUser].sort().join("_");
+                db.ref(`chats/${room}`).push({ from: myName, text: e.target.result, type: 'img' });
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function listenMessages(room) {
+            const msgDiv = document.getElementById('messages');
+            msgDiv.innerHTML = "";
+            db.ref(`chats/${room}`).off();
+            db.ref(`chats/${room}`).on('child_added', snap => {
+                const data = snap.val();
+                const isMe = data.from === myName;
+                const div = document.createElement('div');
+                div.className = isMe ? "self-end bg-[#dcf8c6] p-3 rounded-2xl rounded-tr-none shadow-sm max-w-[85%] text-sm" : "self-start bg-white p-3 rounded-2xl rounded-tl-none shadow-sm max-w-[85%] text-sm";
+                if(data.type === 'img') div.innerHTML = `<img src="${data.text}" class="rounded-lg w-64 max-w-full">`;
+                else div.innerText = data.text;
+                msgDiv.appendChild(div);
+                msgDiv.scrollTop = msgDiv.scrollHeight;
+            });
+        }
+
+        // --- WebRTC VOICE CALLING (A to Z Sound Fix) ---
+        async function startVoiceCall() {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                document.getElementById('call-ui').classList.remove('hidden');
+                document.getElementById('caller-display').innerText = targetUser;
+                document.getElementById('call-status').innerText = "Calling...";
+
+                peerConn = new RTCPeerConnection(configuration);
+                localStream.getTracks().forEach(track => peerConn.addTrack(track, localStream));
+
+                peerConn.onicecandidate = e => {
+                    if (e.candidate) db.ref(`calls/${targetUser}/ice`).push(e.candidate.toJSON());
+                };
+
+                const offer = await peerConn.createOffer();
+                await peerConn.setLocalDescription(offer);
+
+                db.ref('calls/' + targetUser).set({
+                    caller: myName,
+                    status: 'ringing',
+                    offer: { sdp: offer.sdp, type: offer.type }
+                });
+
+                db.ref(`calls/${targetUser}/answer`).on('value', async snap => {
+                    if (snap.val() && !peerConn.currentRemoteDescription) {
+                        await peerConn.setRemoteDescription(new RTCSessionDescription(snap.val()));
+                        document.getElementById('call-status').innerText = "Connected";
+                    }
+                });
+
+                db.ref(`calls/${targetUser}/ice`).on('child_added', snap => {
+                    if (snap.val()) peerConn.addIceCandidate(new RTCIceCandidate(snap.val()));
+                });
+
+            } catch (err) { alert("মাইক্রোফোন এলাউ করুন!"); }
+        }
+
+        function listenForCalls() {
+            db.ref('calls/' + myName).on('value', async snap => {
+                const call = snap.val();
+                if (call && call.status === 'ringing') {
+                    ringtone.play();
+                    document.getElementById('call-ui').classList.remove('hidden');
+                    document.getElementById('caller-display').innerText = call.caller;
+                    document.getElementById('ans-btn').onclick = () => acceptCall(call);
+                } else if (!call) endCall();
+            });
+        }
+
+        async function acceptCall(call) {
+            try {
+                ringtone.pause();
+                localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                peerConn = new RTCPeerConnection(configuration);
+                localStream.getTracks().forEach(t => peerConn.addTrack(t, localStream));
+
+                peerConn.ontrack = e => document.getElementById('remoteAudio').srcObject = e.streams[0];
+                peerConn.onicecandidate = e => {
+                    if (e.candidate) db.ref(`calls/${myName}/ice`).push(e.candidate.toJSON());
+                };
+
+                await peerConn.setRemoteDescription(new RTCSessionDescription(call.offer));
+                const answer = await peerConn.createAnswer();
+                await peerConn.setLocalDescription(answer);
+
+                db.ref(`calls/${myName}/answer`).set({ sdp: answer.sdp, type: answer.type });
+                db.ref(`calls/${myName}/ice`).on('child_added', snap => {
+                    if (snap.val()) peerConn.addIceCandidate(new RTCIceCandidate(snap.val()));
+                });
+                document.getElementById('call-status').innerText = "Connected";
+            } catch (err) { console.error(err); }
+        }
+
+        function endCall() {
+            db.ref('calls/' + myName).remove();
+            db.ref('calls/' + targetUser).remove();
+            if (localStream) localStream.getTracks().forEach(t => t.stop());
+            if (peerConn) peerConn.close();
+            document.getElementById('call-ui').classList.add('hidden');
+            ringtone.pause();
+        }
+
+        // PWA Install
+        let defPrompt;
+        window.addEventListener('beforeinstallprompt', e => {
+            e.preventDefault(); defPrompt = e;
+            document.getElementById('install-banner').classList.remove('hidden');
+        });
+        document.getElementById('install-btn').onclick = () => { if(defPrompt) defPrompt.prompt(); };
+    </script>
+</body>
+</html>
